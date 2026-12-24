@@ -1,130 +1,109 @@
-# RunAway 🌾
+<a href="https://runaway-jade.vercel.app">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="screenshot.png">
+    <img src="art/walk.svg" width="100%" alt="RunAway: a pencil stick figure walks through flowers towards a sun that sinks, turns into the moon, and rises again">
+  </picture>
+</a>
 
-> An endless, procedurally generated hand-drawn sketchbook animation: a pencil-drawn runner and meadow, under a turning WebGL2 sky, accompanied by the soulful music of Kaavish, infinite YouTube radio mixes, and soothing ambient rain.
+# RunAway
 
-![RunAway Screenshot](screenshot.png)
+He keeps walking towards the light. He never gets there.
 
----
+A pencil stick figure, a field of flowers and a sky that never stops turning, drawn entirely in code, with the music of [Kaavish](https://www.youtube.com/playlist?list=PLN-LsoAwRtHPvU81LsBTyN6o9cuxLIcfs) and rain when you want it. No libraries.
 
-## ✨ Features
+**[Walk with him →](https://runaway-jade.vercel.app)**
 
-- **Pencil and Watercolor Sprites**: Every plant and every step of the run is drawn once at load with a procedural pencil and wash, then played back on the GPU.
-- **A Sky in Four Shader Passes** (the same light as [the portfolio](https://github.com/MadhavBhanot/MadhavSBhanot)):
-  - **Flow**: the pointer leaves a little wind behind it that bends the light and the plants.
-  - **Long exposure**: the runner and the flower heads glow and smear like an open shutter.
-  - **Field**: clouds, horizon and one fire, computed small because they are smooth.
-  - **Develop**: brightness becomes color through a four-stop ramp, with film grain in the ramp itself.
-- **The Phases of the Sky**: golden hour, fire, last light, blue hour, night, small hours and dawn turn over in about six and a half minutes, a little longer than a song. The sun sinks and comes back up as the moon, at a different phase each night, with a milky way, falling stars and fireflies.
-- **Biomechanical Forward Kinematics Rig**: Realistic 3-gait motion system (`Run`, `Walk`, `Stumble`) with secondary spine, arm, and head sway dynamics.
-- **Shadows Away From the Fire**: the runner and every plant cast their own drawn silhouette toward the viewer, which becomes a reflection when it rains.
-- **Infinite YouTube Radio Mixes**:
-  - **`∞` Endless Autoplay**: Seamlessly branches into YouTube's algorithmic endless radio mix (`RD<videoId>`) when the album completes, or at any time on demand.
-  - **Track-Level Mix Launch**: Individual **`✦ Mix`** buttons next to every song in the playlist drawer to branch into a station seeded by that track.
-  - **Live Dynamic Metadata**: Real-time track marquee, artist display, spinning CD artwork disk, and duration syncing directly from YouTube.
-  - **One-Click Return**: Floating drawer banner to jump back to the original 17-track Kaavish album anytime.
-- **Your Own Song, Slowed with Reverb**:
-  - Drop an audio file anywhere, or pick one from the playlist drawer. It is streamed from the visitor's device and never uploaded.
-  - Speed (0.6x to 1x, the pitch falling with it), bass, reverb and choir have their own sliders. A bright, slowly drifting plate reverb sits around it all, with the bass kept out of it.
-  - **The Screen as a Room**: the song is split live into voice, choir, bass, drums and music, each a light to drag around the runner, or tap to switch off. At his head it sounds as it was mixed; left and right are his ears, up the screen goes far into the reverb, down comes close, sharp and dry. Best on headphones.
-  - **Choir**: two more voices made from the singer's own, each a third or a fifth above or below (+3, +5, −3, −5) or off, each with its own light. They follow only a note that moves like a sung one, so instruments get none, and they listen to the song to choose the major or the minor third for every note.
-  - The split is signal processing on the audio thread (no model, nothing to download, about 6% of one laptop core), so it leaks more than an AI separation would.
+## Put your own song around him
 
-- **Web Audio API Ambient Rain Engine**:
-  - Pure Web Audio API procedural synthesis generating soothing pink/brown noise rain acoustics with dynamic filtering and volume controls.
-  - Zero audio focus conflicts on iOS Safari and Android Chrome, allowing music and rain to play simultaneously without interruption.
-  - The sky turns indigo and wine, with one ember at the end of the road that he never reaches.
-  - Standing water reflects the sky, the flowers and the runner; torn petals blow through; silent lightning blooms inside the cloud.
-- **Apple-esque Glassmorphism Music Player**:
-  - Embedded YouTube player streaming the complete **17-track Kaavish collection** seamlessly.
-  - Spinning vinyl/CD artwork disk with authentic groove texture and radial light sheen.
-  - Collapsible down to a floating **squared album artwork tile** (and click to expand).
-  - Searchable glassmorphic playlist drawer with live animated audio equalizer bars.
-- **Performance**:
-  - Nothing is uploaded and nothing is sorted per frame: the vertex shader places every plant from the distance travelled.
-  - A frame is about 20 draw calls, rain included.
-  - Drops resolution, never frame rate, on slow machines.
-  - Zero external frameworks, zero dependencies, 100% self-contained static web application.
+<img src="art/room.svg" width="100%" alt="The parts of a song as lights around his head: up is far, down is close, left and right are his ears">
 
----
+Drop an audio file anywhere on the page. It plays slowed, with reverb, straight from your device: it is never uploaded.
 
-## 🛠️ Tech Stack & Architecture
+Then press **Place the sound around him**. The song comes apart into lights, and his head is the middle of the room.
 
-- **Rendering**: WebGL2 for every frame, Canvas 2D for drawing the sprites once.
-- **Core Logic**: Vanilla JavaScript (ES6+), modular zero-dependency architecture.
-- **Mathematics & Procedural Generation**:
-  - `Mulberry32` deterministic PRNG for infinite seeded worlds.
-  - 2D value noise for the tooth of the paper the pencil skips on.
-  - `Chaikin` algorithm for smooth curve subdivision.
-  - Euler forward kinematics 3D rig.
-- **UI & Styling**: Vanilla CSS with hardware-accelerated glassmorphism (`backdrop-filter: blur(28px)`), custom range sliders, responsive flexbox layout, and spring-like cubic-bezier transitions.
-- **Audio Architecture**:
-  - YouTube IFrame API for high-fidelity music streaming and dynamic mix playlist management.
-  - Web Audio API `AudioContext` multi-node procedural rain audio generator.
+| Drag a light | and that part of the song |
+|---|---|
+| onto his head | sounds as it was mixed |
+| left or right | moves into that ear |
+| up | goes far away, into the reverb |
+| down | comes close, sharp and dry |
 
----
+Tap a light to switch it off. Speed, bass, reverb and choir have their own sliders. Headphones on.
 
-## 📁 Code Tree
+### How one song becomes five
+
+<img src="art/split.svg" width="100%" alt="One song goes in on the left and comes out as five: voice, choir, bass, drums and music">
+
+It happens live, on the audio thread, with nothing to download. No AI model, just signal processing: steady sounds are notes, sudden ones are drums, and what is the same in both ears is the middle of the mix. It takes about 6% of one laptop core, and it leaks a little more than a model would.
+
+The **choir** is not in your song. It is the singer's own voice, a third or a fifth higher or lower. It follows only notes that move the way a voice does, and listens to the song to choose a major or a minor third for each one.
+
+## The world
+
+- **A day is a little longer than a song.** Golden hour, fire, last light, blue hour, night, small hours, dawn. The sun goes down and comes back as the moon, in a different phase each night, with a milky way, falling stars and fireflies.
+- **Rain changes everything.** The sky turns indigo and wine, the ground becomes water that reflects him, lightning blooms inside the clouds, and one ember stays lit at the end of the road.
+- **He walks, stumbles or runs**, and leaves a long exposure behind him.
+- **Your pointer is the wind.** It bends the light and the flowers.
+- **The music does not have to end.** 17 Kaavish tracks, then `∞` carries on into an endless mix. `✦ Mix` starts one from any song.
+
+## How it is drawn
+
+Every flower and every step is drawn once, when the page loads, by a pencil and a watercolour wash written in JavaScript. From then on the graphics card plays them back.
+
+Four WebGL2 passes make the light, the same light as [my portfolio](https://github.com/MadhavBhanot/MadhavSBhanot):
+
+1. **Flow**: the pointer leaves a little wind behind it.
+2. **Long exposure**: he and the flower heads glow and smear, like an open shutter.
+3. **Field**: clouds, horizon and one fire, computed small because they are smooth.
+4. **Develop**: brightness becomes colour through four stops, with the film grain in the ramp itself.
+
+A frame is about 20 draw calls, rain included. On a slow machine it drops resolution before it drops frames. The rain you hear is synthesised too.
+
+The pictures on this page are made of the same things: his own twelve steps, the real sky colours, and the project's hand-drawn alphabet.
+
+## Run it
+
+Nothing to install.
+
+```bash
+node serve.js   # http://localhost:5173
+node test.js    # 394 tests
+node build.js   # one self-contained file, dist/index.html (218 KB)
+```
+
+<details>
+<summary><b>What is in each file</b></summary>
 
 ```text
-RunAway/
-├── index.html          # Main HTML entrypoint with glassmorphic UI controls & infinity toggle
-├── style.css           # Vanilla CSS: Glassmorphism panels, player capsule & responsive layouts
-├── favicon.svg         # Minimalist vector stickman silhouette favicon (light/dark adaptive)
-├── screenshot.png      # High-resolution screenshot of the animated scene
-├── serve.js            # Zero-dependency local development HTTP server
-├── build.js            # Production bundler (inlines assets into a single standalone HTML file)
-├── test.js             # Automated unit test suite (394 tests covering PRNG, rig, draw order, sky, sound & scene)
-└── js/                 # Modular engine source files
-    ├── rng.js          # Mulberry32 deterministic PRNG and seed utilities
-    ├── geom.js         # Geometry, Chaikin curve subdivision, vector math & bounding boxes
-    ├── v3.js           # 3D vector operations, camera projection & field of view calculations
-    ├── ink.js          # Pencil graphite simulation, pressure taper & paper grain interaction
-    ├── wash.js         # Multi-layer watercolor wash accumulation & pigment edge bleeding
-    ├── paper.js        # The paper's tooth, shared by pencil and wash
-    ├── letter.js       # Hand-drawn stroke alphabet (not loaded by the page)
-    ├── flora.js        # Procedural Australian grassland species generator (8 native botanicals)
-    ├── figure.js       # Stickman biomechanical forward kinematics rig & gait animation cycles
-    ├── scene.js        # The phases of the sky, the meadow, the runner's drawings & far-to-near draw order
-    ├── stage.js        # WebGL2: flow, long exposure, field, develop, plants, runner & rain
-    ├── splitter.js     # Takes the song apart as it plays, on the audio thread
-    ├── slowed.js       # A visitor's own song: speed, bass, plate reverb, choir, near and far
-    ├── room.js         # The lights you drag around the runner
-    ├── player.js       # YouTube music player, infinite mix engine & Web Audio rain synthesizer
-    └── main.js         # Main loop, frame draining, input wiring & canvas lifecycle
+index.html       the page and its controls
+style.css        the player, the panels, the lights
+serve.js         a local server, no dependencies
+build.js         bakes everything into one file
+test.js          394 tests: random numbers, rig, draw order, sky, sound, scene
+art/             the pictures on this page
+js/
+  rng.js         seeded random numbers, so a world can be visited again
+  geom.js        curves and boxes
+  v3.js          3D vectors and the camera
+  ink.js         the pencil: pressure, taper, skips
+  wash.js        the watercolour: layers and bleeding edges
+  paper.js       the tooth of the paper they share
+  letter.js      a hand-drawn alphabet (not loaded by the page)
+  flora.js       eight species of Australian grassland plants
+  figure.js      the runner's skeleton, and how he walks, stumbles and runs
+  scene.js       the phases of the sky, the meadow, his drawings
+  stage.js       WebGL2: all four passes, the plants, the runner, the rain
+  splitter.js    takes a song apart while it plays
+  slowed.js      your own song: speed, bass, reverb, choir, near and far
+  room.js        the lights you drag around him
+  player.js      the YouTube player, endless mixes, and the sound of rain
+  main.js        the main loop
 ```
 
----
+</details>
 
-## 🎵 Shoutouts & Credits
+## Thanks
 
-- **Music Soundtrack**: Special thanks to **[Kaavish](https://www.youtube.com/playlist?list=PLN-LsoAwRtHPvU81LsBTyN6o9cuxLIcfs)** for their timeless melodies and acoustic arrangements (*Faasle*, *Tere Pyaar Main*, *Nindiya Re*, and more).
-- **Ambient Rain Soundscape**: Ambient rain acoustics powered by the Web Audio API synthesizer.
-
----
-
-## 🚀 Getting Started
-
-### 1. Run Locally
-No installation or build tools required. Simply start the local server:
-
-```bash
-node serve.js
-```
-Open **`http://localhost:5173`** in your browser.
-
-### 2. Run Tests
-```bash
-node test.js
-```
-
-### 3. Build Standalone Bundle
-```bash
-node build.js
-```
-Generates a single self-contained file at `dist/index.html` (217 KB).
-
----
-
-## 📄 License
+To **[Kaavish](https://www.youtube.com/playlist?list=PLN-LsoAwRtHPvU81LsBTyN6o9cuxLIcfs)**, for *Faasle*, *Tere Pyaar Main*, *Nindiya Re* and the rest.
 
 MIT License © [Madhav Bhanot](https://github.com/MadhavBhanot)
