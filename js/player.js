@@ -664,7 +664,9 @@ class MusicPlayerController {
 
   showSoundControls() {
     this.dom.soundControl.hidden = !this.songOn;
-    this.room.hidden = !this.songOn || !this.songDeck.surround;
+    // Folding the panel tidies the lights away too. Not on a phone: there it covers them until it is folded.
+    const inView = this.dom.soundControl.open || innerWidth < 600;
+    this.room.hidden = !this.songOn || !this.songDeck.surround || !inView;
     PARTS.forEach(({ voice }, i) => { if (voice !== undefined) this.room.children[i].hidden = !this.songDeck.sings[voice]; });
     this.dom.btnSurround.setAttribute('aria-pressed', String(this.songDeck.surround));
   }
@@ -1094,6 +1096,7 @@ class MusicPlayerController {
         e.target.nextElementSibling.textContent = e.target.value + '%';
       });
       this.dom.btnSurround.addEventListener('click', () => this.toggleSurround());
+      this.dom.soundControl.addEventListener('toggle', () => { if (this.songOn) this.showSoundControls(); });
     }
     const dropping = on => document.body.classList.toggle('dropping', on);
     const hasFile = e => e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
