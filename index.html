@@ -84,6 +84,43 @@
       <span id="rain-vol-label" class="rain-vol-label">10%</span>
     </div>
   </div>
+
+  <!-- Only there while a visitor's own song is on -->
+  <details id="sound-control" class="sound-control" open hidden>
+    <summary>Your song</summary>
+    <div class="sound-sliders">
+      <label for="song-speed">Speed</label>
+      <input id="song-speed" type="range" min="60" max="100" value="85">
+      <output for="song-speed">0.85x</output>
+      <label for="song-bass">Bass</label>
+      <input id="song-bass" type="range" min="0" max="100" value="50">
+      <output for="song-bass">50%</output>
+      <label for="song-reverb">Reverb</label>
+      <input id="song-reverb" type="range" min="0" max="100" value="40">
+      <output for="song-reverb">40%</output>
+      <label for="song-choir">Choir</label>
+      <input id="song-choir" type="range" min="0" max="100" value="35">
+      <output for="song-choir">35%</output>
+      <span>Voices</span>
+      <div class="song-voices">
+        <select id="song-voice-0" aria-label="Choir 1 sings, in notes above or below the voice">
+          <option value="0">Off</option>
+          <option value="5">+5</option>
+          <option value="3" selected>+3</option>
+          <option value="-3">−3</option>
+          <option value="-5">−5</option>
+        </select>
+        <select id="song-voice-1" aria-label="Choir 2 sings, in notes above or below the voice">
+          <option value="0">Off</option>
+          <option value="5" selected>+5</option>
+          <option value="3">+3</option>
+          <option value="-3">−3</option>
+          <option value="-5">−5</option>
+        </select>
+      </div>
+      <button id="bSurround" type="button" aria-pressed="false">Place the sound around him</button>
+    </div>
+  </details>
 </nav>
 
 <!-- Hidden YouTube Embed Player Mounts -->
@@ -114,6 +151,11 @@
     <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
     <input id="playlist-search" type="text" placeholder="Search track or artist..." autocomplete="off" spellcheck="false">
   </div>
+  <button id="btn-own-song" class="own-song-btn" type="button">
+    <span>Play your own song, slowed with reverb</span>
+    <small>Pick a file, or drop one anywhere. It stays on your device.</small>
+  </button>
+  <input id="own-song-file" type="file" accept="audio/*" hidden>
   <div id="playlist-list" class="playlist-list-scroll"></div>
 </div>
 
@@ -234,6 +276,9 @@
 <script src="js/scene.js"></script>
 <script src="js/stage.js"></script>
 <script src="js/main.js"></script>
+<script src="js/splitter.js"></script>
+<script src="js/slowed.js"></script>
+<script src="js/room.js"></script>
 <script src="js/player.js"></script>
 </body>
 </html>

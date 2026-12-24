@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const FILES = ['rng', 'geom', 'v3', 'ink', 'wash', 'paper', 'letter', 'flora', 'figure', 'scene', 'stage', 'player'];
+const FILES = ['rng', 'geom', 'v3', 'ink', 'wash', 'paper', 'letter', 'flora', 'figure', 'scene', 'stage', 'splitter', 'slowed', 'room', 'player'];
 const src = FILES.map(f => fs.readFileSync(path.join(__dirname, 'js', f + '.js'), 'utf8')).join('\n;\n');
 
 const ctx = vm.createContext({ console });
@@ -19,7 +19,7 @@ vm.runInContext(src + '\n;globalThis.__api = {' +
   'RUN_CYCLE, FULL_CYCLE, WALK_CYCLE, FULL_WALK_CYCLE, STUMBLE_CYCLE, FULL_STUMBLE_CYCLE,' +
   'GAITS, scaleCycle, mirrorPose, poseAt, BODY, buildRig, bone,' +
   'project, makeCamera, vlen, vsub,' +
-  'GLYPHS, glyphOf, textW, SPECIES, PLAYLIST_TRACKS, formatTime, escapeHtml, buildScene, frameScene, drawOrder, PHASES, skyAt, lightning };', ctx, { filename: 'bundle.js' });
+  'GLYPHS, glyphOf, textW, SPECIES, PLAYLIST_TRACKS, formatTime, escapeHtml, buildScene, frameScene, drawOrder, PHASES, skyAt, lightning, plateImpulse, pitchHeads, PARTS, HEAD, heard, splitterWorklet };', ctx, { filename: 'bundle.js' });
 const A = ctx.__api;
 
 let pass = 0, fail = 0;
@@ -242,6 +242,100 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps ?? 1e-9);
   ok('formatTime handles multi digit minutes', A.formatTime(605) === '10:05');
   ok('formatTime handles negative/NaN gracefully', A.formatTime(-5) === '0:00' && A.formatTime(NaN) === '0:00');
   ok('escapeHtml sanitizes html special chars', A.escapeHtml('<script>alert("x&y")</script>') === '&lt;script&gt;alert(&quot;x&amp;y&quot;)&lt;/script&gt;');
+}
+
+// --- the reverb room --------------------------------------------------------
+{
+  const rate = 8000, [l, r] = A.plateImpulse(rate, 3.6, A.mulberry32(3));
+  const loud = (x, from, to) => Math.sqrt(x.slice(from * rate, to * rate).reduce((s, v) => s + v * v, 0) / ((to - from) * rate));
+  ok('the room is finite in both ears', l.length === r.length && l.length === 3.6 * rate && [...l, ...r].every(Number.isFinite));
+  ok('the voice comes before the room', l.slice(0, 0.012 * rate).every(v => v === 0));
+  ok('the room dies away', loud(l, 0.03, 0.4) > 4 * loud(l, 1.2, 1.6) && loud(l, 3.2, 3.6) < 0.002 * loud(l, 0.03, 0.4), loud(l, 3.2, 3.6) + '');
+  ok('the two ears differ', l.some((v, i) => Math.abs(v - r[i]) > 0.01));
+}
+
+{
+  const rate = 8000, [headA, fadeA, headB, fadeB] = A.pitchHeads(rate, 0.075, 1.5);
+  ok('the two tape heads always add up to one', fadeA.every((v, i) => near(v + fadeB[i], 1, 1e-6)));
+  ok('a fifth is a fifth', near((headA[0] - headA[100]) * rate / 100, 0.5, 1e-3));
+  const [down] = A.pitchHeads(rate, 0.075, 2 / 3);
+  ok('and so is a fifth down', near((down[100] - down[0]) * rate / 100, 1 / 3, 1e-3));
+  ok('a head is silent when it jumps back', [[headA, fadeA], [headB, fadeB]].every(([h, f]) =>
+    h.every((v, i) => !i || v <= h[i - 1] || f[i] < 1e-3)));
+}
+
+// --- taking a song apart -----------------------------------------------------
+{
+  // Runs on the audio thread, so it is handed a make-believe one here.
+  const rate = 48000;
+  let Splitter;
+  new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', '(' + A.splitterWorklet + ')()')(
+    rate, class {}, (name, c) => { Splitter = c; });
+  const split = play => {
+    const s = new Splitter(), n = 128 * 560, late = 2048 + 6 * 512 + 512;
+    const L = new Float32Array(n), R = new Float32Array(n), out = Array.from({ length: 10 }, () => new Float32Array(n));
+    for (let i = 0; i < n; i++) [L[i], R[i]] = play(i / rate);
+    for (let i = 0; i < n; i += 128) {
+      const [v, dl, dr, b, l, r, ...choir] = out.map(x => x.subarray(i, i + 128));
+      s.process([[L.subarray(i, i + 128), R.subarray(i, i + 128)]], [[v], [dl, dr], [b], [l, r], choir]);
+    }
+    const [v, dl, dr, b, l, r, hi, lo] = out;                    // one third above is enough to know there is a choir
+    let lost = 0;
+    for (let i = late; i < n; i++)
+      lost = Math.max(lost, Math.abs(v[i] + dl[i] + b[i] + l[i] - L[i - late]), Math.abs(v[i] + dr[i] + b[i] + r[i] - R[i - late]));
+    const e = x => x.slice(n / 3).reduce((t, q) => t + q * q, 0);
+    const all = [2 * e(v), e(dl) + e(dr), 2 * e(b), e(l) + e(r)], sum = all.reduce((x, y) => x + y);
+    return { lost, share: all.map(x => x / sum), sides: e(dr) / e(dl), choir: (e(hi) + e(lo)) / (e(v) + 1e-9), major: s.major };
+  };
+  const tone = f => t => Math.sin(2 * Math.PI * f * t), R = A.mulberry32(5);
+  const voice = t => [1, 2, 3, 4].reduce((s, h) => s + 0.2 / h * tone(220 * h)(t), 0);
+  const both = f => t => { const x = f(t); return [x, x]; };
+  const heard = [
+    split(both(voice)),
+    split(both(t => Math.exp(-(t % 0.4) * 60) * (R() * 2 - 1))),
+    split(both(tone(55))),
+    split(t => [0.4 * tone(660)(t), 0])
+  ];
+  ['voice', 'drums', 'bass', 'everything else'].forEach((name, i) =>
+    ok(name + ' is found', heard[i].share[i] > 0.9, heard[i].share.map(x => x.toFixed(2)).join(' ')));
+  const hits = t => Math.exp(-(t % 0.4) * 60) * (R() * 2 - 1);
+  const leaning = split(t => { const x = hits(t); return [x, 0.5 * x]; });
+  ok('drums keep their side', near(leaning.sides, 0.25, 0.03), leaning.sides + '');
+  // Both dead centre: one trembles like a voice, the other is held like a key.
+  const choir = f => { let turn = 0; return split(t => {
+    turn += 2 * Math.PI * f(t) / rate;
+    const x = [1, 2, 3, 4, 5].reduce((s, h) => s + 0.2 / h * Math.sin(turn * h), 0);
+    return [x, x];
+  }).choir; };
+  const [singer, key] = [choir(t => 220 * 2 ** (30 * Math.sin(34 * t) / 1200)), choir(() => 220)];
+  ok('the voice has a choir', singer > 0.5, singer + '');
+  ok('a held key has none', key < 0.001, key + '');
+  // The same sung A over two chords: the choir sings the third that each one has.
+  const over = notes => split(t => {
+    const x = voice(t), [l, r] = [0, 1].map(side => notes.reduce((s, f, i) => s + (i % 2 === side ? 0.12 : 0.05) * tone(f)(t + i), 0));
+    return [x + l, x + r];
+  }).major;
+  const [onMajor, onMinor] = [over([220, 277.18, 329.63, 554.37]), over([220, 261.63, 329.63, 523.25])];
+  ok('the choir sings the third the song has', onMajor[0] === 1 && onMinor[0] === 0, onMajor + ' ' + onMinor);
+  const [onF, onFSharp] = [over([174.61, 261.63, 349.23, 523.25]), over([185, 277.18, 369.99, 554.37])];
+  ok('and the third below it', onF[1] === 1 && onFSharp[1] === 0, onF + ' ' + onFSharp);
+  ok('the parts add up to the song', heard.every(h => h.lost < 1e-5), heard.map(h => h.lost).join(' '));
+}
+
+// --- the screen as a room ------------------------------------------------------
+{
+  const [voice, , , , left, right] = A.PARTS, [hx, hy] = A.HEAD;
+  const same = (h, want) => Object.keys(want).every(k => near(h[k], want[k], 1e-9));
+  ok('at his head it is as it was mixed', same(A.heard(voice, [hx, hy]), { pan: 0, gain: 1, sharp: 0, send: 1 }));
+  ok('the music starts as it was mixed', same(A.heard(left, left.at), { pan: -1, gain: 1, sharp: 0 }) && same(A.heard(right, right.at), { pan: 1, gain: 1, sharp: 0 }));
+  let closer = true, was = null;
+  for (let y = 0.1; y <= 0.8; y += 0.02) {
+    const h = A.heard(voice, [hx, y]);
+    if (was) closer = closer && h.gain > was.gain && h.sharp > was.sharp && h.send < was.send;
+    was = h;
+  }
+  ok('down the screen is always closer, sharper and drier', closer);
+  ok('right at his feet there is no reverb', near(A.heard(voice, [hx, 0.8]).send, 0, 1e-9));
 }
 
 // --- scene construction -----------------------------------------------------

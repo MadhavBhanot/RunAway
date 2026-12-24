@@ -168,6 +168,8 @@ class MusicPlayerController {
     this.isMuted = false;
     this.ytPlayer = null;
     this.isYtReady = false;
+    this.songDeck = null;                     // plays a visitor's own file, made on first use
+    this.songOn = false;
     this.isRainActive = false;
     this.pendingPlay = false;
     this.updateTimer = null;
@@ -223,10 +225,24 @@ class MusicPlayerController {
       playlistClose: document.getElementById('playlist-close'),
       playlistList: document.getElementById('playlist-list'),
       playlistSearch: document.getElementById('playlist-search'),
+      soundControl: document.getElementById('sound-control'),
+      songSpeed: document.getElementById('song-speed'),
+      songBass: document.getElementById('song-bass'),
+      songChoir: document.getElementById('song-choir'),
+      songVoices: [0, 1].map(i => document.getElementById('song-voice-' + i)),
+      songReverb: document.getElementById('song-reverb'),
+      btnSurround: document.getElementById('bSurround'),
+      btnOwnSong: document.getElementById('btn-own-song'),
+      ownSongFile: document.getElementById('own-song-file'),
       notice: document.getElementById('player-notice'),
       noticeText: document.getElementById('player-notice-text'),
       noticeClose: document.getElementById('player-notice-close'),
     };
+  }
+
+  // Whatever is playing right now: their song, or YouTube.
+  get deck() {
+    return this.songOn ? this.songDeck : this.isYtReady ? this.ytPlayer : null;
   }
 
   checkOrigin() {
@@ -317,6 +333,10 @@ class MusicPlayerController {
 
   onPlayerStateChange(e) {
     if (!window.YT) return;
+    if (this.songOn) {                        // YouTube was still loading when their song came on
+      if (e.data === window.YT.PlayerState.PLAYING) this.ytPlayer.pauseVideo();
+      return;
+    }
 
     if (e.data === window.YT.PlayerState.PLAYING) {
       this.consecutiveErrors = 0;
@@ -368,6 +388,7 @@ class MusicPlayerController {
   }
 
   onPlayerError(e) {
+    if (this.songOn) return;
     console.warn('YouTube Player Error code:', e.data, 'on track:', this.tracks[this.currentIndex] ? this.tracks[this.currentIndex].title : 'Mix');
     this.setPlayingState(false);
     this.pendingPlay = false;
@@ -498,7 +519,7 @@ class MusicPlayerController {
       if (query && !matchTitle && !matchArtist) return;
 
       const item = document.createElement('div');
-      const isCur = (!this.inMixMode && index === this.currentIndex);
+      const isCur = (!this.inMixMode && !this.songOn && index === this.currentIndex);
       item.className = 'playlist-item' + (isCur ? ' active' : '');
       item.dataset.index = index;
       item.innerHTML = `
@@ -539,7 +560,7 @@ class MusicPlayerController {
     const items = this.dom.playlistList.querySelectorAll('.playlist-item');
     items.forEach(item => {
       const idx = parseInt(item.dataset.index, 10);
-      if (idx === this.currentIndex && !this.inMixMode) {
+      if (idx === this.currentIndex && !this.inMixMode && !this.songOn) {
         item.classList.add('active');
         if (this.isPlaying) {
           item.classList.add('playing');
@@ -555,6 +576,7 @@ class MusicPlayerController {
   selectTrack(index, autoPlay = true) {
     if (index < 0 || index >= this.tracks.length) return;
     if (this.skipDebounceTimer) clearTimeout(this.skipDebounceTimer);
+    this.stopSong();
 
     if (this.inMixMode) {
       this.inMixMode = false;
@@ -588,8 +610,84 @@ class MusicPlayerController {
     }
   }
 
+  // Their own song, from their own device, slowed with reverb.
+  playSong(file) {
+    this.rainEngine.init();
+    const ctx = this.rainEngine.ctx;
+    if (!ctx) return this.showNotice('This browser cannot play your own songs here.', 5000);
+    if (!this.songDeck) {
+      this.songDeck = new SlowedDeck(ctx);
+      this.room = createRoom(this.songDeck);
+      this.dom.btnSurround.hidden = true;
+      this.songReady = Promise.resolve(ctx.audioWorklet && this.songDeck.buildRoom()).then(
+        () => { this.dom.btnSurround.hidden = !ctx.audioWorklet; },
+        err => console.warn('Surround:', err));                  // the song still plays, as it was mixed
+      const el = this.songDeck.el;
+      // A call or a pulled headphone can pause it behind our back.
+      el.addEventListener('pause', () => { if (this.songOn) this.setPlayingState(false); });
+      el.addEventListener('error', () => {
+        this.stopSong();
+        this.updateTrackDisplay();
+        this.setPlayingState(false);
+        this.showNotice('That file would not play. Try an MP3, M4A or WAV.', 6000);
+      });
+    }
+    this.pause();
+    if (this.skipDebounceTimer) clearTimeout(this.skipDebounceTimer);
+    this.songOn = true;
+    this.inMixMode = false;
+    this.songDeck.load(file);
+    this.songReady.then(() => this.songDeck.setVolume(this.volume));   // it fades in once all is standing
+
+    this.dom.trackTitle.textContent = file.name.replace(/\.[^.]+$/, '');
+    this.dom.trackArtist.textContent = 'slowed + reverb';
+    this.showSoundControls();
+    this.dom.trackCount.textContent = 'Your song';
+    this.dom.currentTime.textContent = this.dom.totalTime.textContent = '0:00';
+    this.dom.seekBar.value = 0;
+    this.dom.seekFill.style.width = '0%';
+    this.dom.cdThumb.src = skyCover();
+    this.dom.cdThumb.alt = 'The sky as it was when the song came on';
+    this.renderPlaylistDrawer();
+    this.togglePlaylistDrawer(false);
+    this.hideNotice();
+    this.startTicker();
+    this.play();
+  }
+
+  stopSong() {
+    if (!this.songOn) return;
+    this.songOn = false;
+    this.songDeck.pause();
+    this.showSoundControls();
+  }
+
+  showSoundControls() {
+    this.dom.soundControl.hidden = !this.songOn;
+    this.room.hidden = !this.songOn || !this.songDeck.surround;
+    PARTS.forEach(({ voice }, i) => { if (voice !== undefined) this.room.children[i].hidden = !this.songDeck.sings[voice]; });
+    this.dom.btnSurround.setAttribute('aria-pressed', String(this.songDeck.surround));
+  }
+
+  toggleSurround() {
+    const on = !this.songDeck.surround;
+    this.songDeck.setSurround(on);
+    if (on && innerWidth < 600) this.dom.soundControl.open = false;   // the far end of the room is behind it
+    this.showSoundControls();
+    if (on) this.showNotice('Headphones on. His head is the middle. Drag a light up and it goes far, down and it comes close. Tap it to switch it off.', 9000);
+  }
+
   play() {
     this.setPlayingState(true);
+    if (this.songOn) {
+      this.songDeck.play().catch(err => {
+        // A drop does not count as a click, so the browser may want one first.
+        if (err.name !== 'NotAllowedError') return;
+        this.setPlayingState(false);
+        this.showNotice('Your song is ready. Press play.', 6000);
+      });
+      return;
+    }
     if (this.isYtReady && this.ytPlayer) {
       try {
         const state = this.ytPlayer.getPlayerState ? this.ytPlayer.getPlayerState() : -1;
@@ -608,6 +706,7 @@ class MusicPlayerController {
   pause() {
     this.setPlayingState(false);
     this.pendingPlay = false;
+    if (this.songOn) this.songDeck.pause();
     if (this.isYtReady && this.ytPlayer && this.ytPlayer.pauseVideo) {
       try {
         this.ytPlayer.pauseVideo();
@@ -624,6 +723,10 @@ class MusicPlayerController {
   }
 
   nextTrack(autoPlay = true) {
+    if (this.songOn) {                        // back to the album, where they left it
+      this.selectTrack(this.currentIndex, autoPlay);
+      return;
+    }
     if (this.inMixMode) {
       if (this.isYtReady && this.ytPlayer && this.ytPlayer.nextVideo) {
         try {
@@ -655,14 +758,18 @@ class MusicPlayerController {
   }
 
   prevTrack(autoPlay = true) {
-    if (this.isYtReady && this.ytPlayer && this.ytPlayer.getCurrentTime) {
+    if (this.deck && this.deck.getCurrentTime) {
       try {
-        const cur = this.ytPlayer.getCurrentTime();
+        const cur = this.deck.getCurrentTime();
         if (cur > 3) {
           this.seekTo(0);
           return;
         }
       } catch (err) {}
+    }
+    if (this.songOn) {
+      this.selectTrack(this.currentIndex, autoPlay);
+      return;
     }
     if (this.inMixMode) {
       if (this.isYtReady && this.ytPlayer && this.ytPlayer.previousVideo) {
@@ -698,6 +805,7 @@ class MusicPlayerController {
   }
 
   startInfinityMix(sourceTrack) {
+    this.stopSong();
     this.inMixMode = true;
     this.mixSourceTrack = sourceTrack || this.tracks[this.currentIndex];
     const targetId = this.mixSourceTrack ? this.mixSourceTrack.id : this.tracks[0].id;
@@ -777,9 +885,9 @@ class MusicPlayerController {
   }
 
   seekTo(seconds) {
-    if (this.isYtReady && this.ytPlayer && this.ytPlayer.seekTo) {
+    if (this.deck && this.deck.seekTo) {
       try {
-        this.ytPlayer.seekTo(seconds, true);
+        this.deck.seekTo(seconds, true);
       } catch (err) {}
     }
     if (this.dom.currentTime) this.dom.currentTime.textContent = formatTime(seconds);
@@ -791,6 +899,7 @@ class MusicPlayerController {
       this.isMuted = false;
       this.prevVolume = this.volume;
     }
+    if (this.songDeck) this.songDeck.setVolume(this.volume);
     if (this.isYtReady && this.ytPlayer && this.ytPlayer.setVolume) {
       try {
         this.ytPlayer.setVolume(this.volume);
@@ -836,11 +945,11 @@ class MusicPlayerController {
   startTicker() {
     if (this.updateTimer) clearInterval(this.updateTimer);
     this.updateTimer = setInterval(() => {
-      if (!this.isYtReady || !this.ytPlayer || !this.isPlaying || this.isSeeking) return;
+      if (!this.deck || !this.isPlaying || this.isSeeking) return;
 
       try {
-        const cur = this.ytPlayer.getCurrentTime ? this.ytPlayer.getCurrentTime() : 0;
-        const dur = this.ytPlayer.getDuration ? this.ytPlayer.getDuration() : (this.tracks[this.currentIndex].durationSec || 1);
+        const cur = this.deck.getCurrentTime ? this.deck.getCurrentTime() : 0;
+        const dur = this.deck.getDuration ? this.deck.getDuration() : (this.tracks[this.currentIndex].durationSec || 1);
 
         if (this.dom.currentTime) this.dom.currentTime.textContent = formatTime(cur);
         if (this.dom.totalTime && dur > 0) this.dom.totalTime.textContent = formatTime(dur);
@@ -955,6 +1064,52 @@ class MusicPlayerController {
       });
     }
 
+    // Their own song: picked from the drawer, or dropped anywhere on the page
+    if (this.dom.btnOwnSong && this.dom.ownSongFile) {
+      this.dom.btnOwnSong.addEventListener('click', () => this.dom.ownSongFile.click());
+      this.dom.ownSongFile.addEventListener('change', (e) => {
+        if (e.target.files[0]) this.playSong(e.target.files[0]);
+        e.target.value = '';                  // so the same song can be picked again
+      });
+    }
+    if (this.dom.soundControl) {
+      this.dom.songSpeed.addEventListener('input', (e) => {
+        this.songDeck.setSpeed(e.target.value / 100);
+        e.target.nextElementSibling.textContent = (e.target.value / 100).toFixed(2) + 'x';
+      });
+      this.dom.songBass.addEventListener('input', (e) => {
+        this.songDeck.setBass(+e.target.value);
+        e.target.nextElementSibling.textContent = e.target.value + '%';
+      });
+      this.dom.songChoir.addEventListener('input', (e) => {
+        this.songDeck.setChoir(+e.target.value);
+        e.target.nextElementSibling.textContent = e.target.value + '%';
+      });
+      this.dom.songVoices.forEach((select, i) => select.addEventListener('change', () => {
+        this.songDeck.setHarmony(i, +select.value);
+        this.showSoundControls();
+      }));
+      this.dom.songReverb.addEventListener('input', (e) => {
+        this.songDeck.setReverb(+e.target.value);
+        e.target.nextElementSibling.textContent = e.target.value + '%';
+      });
+      this.dom.btnSurround.addEventListener('click', () => this.toggleSurround());
+    }
+    const dropping = on => document.body.classList.toggle('dropping', on);
+    const hasFile = e => e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+    window.addEventListener('dragover', (e) => {
+      if (!hasFile(e)) return;
+      e.preventDefault();                     // or the browser leaves the page to open the file
+      dropping(true);
+    });
+    window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) dropping(false); });
+    window.addEventListener('drop', (e) => {
+      if (!hasFile(e)) return;
+      e.preventDefault();
+      dropping(false);
+      if (e.dataTransfer.files[0]) this.playSong(e.dataTransfer.files[0]);
+    });
+
     // Collapse button
     if (this.dom.btnCollapse) {
       this.dom.btnCollapse.addEventListener('click', (e) => {
@@ -996,20 +1151,20 @@ class MusicPlayerController {
 
     // Keyboard controls
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (['INPUT', 'TEXTAREA', 'SELECT', 'SUMMARY'].includes(e.target.tagName)) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
         this.togglePlayPause();
       } else if (e.code === 'ArrowRight' && !e.shiftKey) {
         e.preventDefault();
-        if (this.isYtReady && this.ytPlayer && this.ytPlayer.getCurrentTime) {
-          this.seekTo(this.ytPlayer.getCurrentTime() + 5);
+        if (this.deck && this.deck.getCurrentTime) {
+          this.seekTo(this.deck.getCurrentTime() + 5);
         }
       } else if (e.code === 'ArrowLeft' && !e.shiftKey) {
         e.preventDefault();
-        if (this.isYtReady && this.ytPlayer && this.ytPlayer.getCurrentTime) {
-          this.seekTo(Math.max(0, this.ytPlayer.getCurrentTime() - 5));
+        if (this.deck && this.deck.getCurrentTime) {
+          this.seekTo(Math.max(0, this.deck.getCurrentTime() - 5));
         }
       } else if (e.code === 'KeyN' || (e.code === 'ArrowRight' && e.shiftKey)) {
         e.preventDefault();
@@ -1204,6 +1359,15 @@ class RainAudioEngine {
       this.gainNode.gain.linearRampToValueAtTime(targetGain, this.ctx.currentTime + 0.04);
     }
   }
+}
+
+// Their file brings no artwork, so the record wears the sky it started under.
+function skyCover() {
+  const cover = document.createElement('canvas'), side = Math.min(view.width, view.height);
+  cover.width = cover.height = 160;
+  draw(0);                                    // the canvas is only readable right after a draw
+  cover.getContext('2d').drawImage(view, (view.width - side) / 2, (view.height - side) / 2, side, side, 0, 0, 160, 160);
+  return cover.toDataURL('image/jpeg', 0.85);
 }
 
 function escapeHtml(str) {

@@ -22,6 +22,13 @@
   - **Track-Level Mix Launch**: Individual **`✦ Mix`** buttons next to every song in the playlist drawer to branch into a station seeded by that track.
   - **Live Dynamic Metadata**: Real-time track marquee, artist display, spinning CD artwork disk, and duration syncing directly from YouTube.
   - **One-Click Return**: Floating drawer banner to jump back to the original 17-track Kaavish album anytime.
+- **Your Own Song, Slowed with Reverb**:
+  - Drop an audio file anywhere, or pick one from the playlist drawer. It is streamed from the visitor's device and never uploaded.
+  - Speed (0.6x to 1x, the pitch falling with it), bass, reverb and choir have their own sliders. A bright, slowly drifting plate reverb sits around it all, with the bass kept out of it.
+  - **The Screen as a Room**: the song is split live into voice, choir, bass, drums and music, each a light to drag around the runner, or tap to switch off. At his head it sounds as it was mixed; left and right are his ears, up the screen goes far into the reverb, down comes close, sharp and dry. Best on headphones.
+  - **Choir**: two more voices made from the singer's own, each a third or a fifth above or below (+3, +5, −3, −5) or off, each with its own light. They follow only a note that moves like a sung one, so instruments get none, and they listen to the song to choose the major or the minor third for every note.
+  - The split is signal processing on the audio thread (no model, nothing to download, about 6% of one laptop core), so it leaks more than an AI separation would.
+
 - **Web Audio API Ambient Rain Engine**:
   - Pure Web Audio API procedural synthesis generating soothing pink/brown noise rain acoustics with dynamic filtering and volume controls.
   - Zero audio focus conflicts on iOS Safari and Android Chrome, allowing music and rain to play simultaneously without interruption.
@@ -66,7 +73,7 @@ RunAway/
 ├── screenshot.png      # High-resolution screenshot of the animated scene
 ├── serve.js            # Zero-dependency local development HTTP server
 ├── build.js            # Production bundler (inlines assets into a single standalone HTML file)
-├── test.js             # Automated unit test suite (372 tests covering PRNG, rig, draw order, sky & scene)
+├── test.js             # Automated unit test suite (394 tests covering PRNG, rig, draw order, sky, sound & scene)
 └── js/                 # Modular engine source files
     ├── rng.js          # Mulberry32 deterministic PRNG and seed utilities
     ├── geom.js         # Geometry, Chaikin curve subdivision, vector math & bounding boxes
@@ -79,6 +86,9 @@ RunAway/
     ├── figure.js       # Stickman biomechanical forward kinematics rig & gait animation cycles
     ├── scene.js        # The phases of the sky, the meadow, the runner's drawings & far-to-near draw order
     ├── stage.js        # WebGL2: flow, long exposure, field, develop, plants, runner & rain
+    ├── splitter.js     # Takes the song apart as it plays, on the audio thread
+    ├── slowed.js       # A visitor's own song: speed, bass, plate reverb, choir, near and far
+    ├── room.js         # The lights you drag around the runner
     ├── player.js       # YouTube music player, infinite mix engine & Web Audio rain synthesizer
     └── main.js         # Main loop, frame draining, input wiring & canvas lifecycle
 ```
@@ -111,7 +121,7 @@ node test.js
 ```bash
 node build.js
 ```
-Generates a single self-contained file at `dist/index.html` (177 KB).
+Generates a single self-contained file at `dist/index.html` (217 KB).
 
 ---
 

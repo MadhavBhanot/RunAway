@@ -312,6 +312,129 @@ canvas {
   user-select: none;
 }
 
+#ui .sound-control {
+  padding: 8px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  background: rgba(20, 24, 32, 0.85);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+#ui .sound-control[hidden] { display: none; }
+
+.sound-control summary {
+  min-height: 22px;
+  line-height: 22px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sound-control summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.sound-sliders {
+  display: grid;
+  grid-template-columns: auto 108px 38px;
+  align-items: center;
+  gap: 4px 10px;
+  padding-top: 4px;
+}
+
+.sound-control input {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  accent-color: #ff8a56;
+  cursor: pointer;
+}
+
+.sound-control output {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.song-voices {
+  grid-column: 2 / -1;
+  display: flex;
+  gap: 6px;
+}
+
+.song-voices select {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: #1b202b;
+  color: inherit;
+  font: inherit;
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+.song-voices select:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+
+#ui #bSurround {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-top: 3px;
+  padding: 8px 10px;
+  text-align: center;
+}
+
+#ui #bSurround[aria-pressed="true"] {
+  border-color: rgba(255, 138, 86, 0.8);
+  background: rgba(255, 138, 86, 0.2);
+  color: #fff;
+}
+
+/* The parts of the song, standing around the runner */
+#room {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+#room[hidden] { display: none; }
+
+.part {
+  --light: #fff1d6;
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  margin: -46px 0 0 -46px;
+  padding: 46px 0 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--light) 0 5%, color-mix(in srgb, var(--light) 45%, transparent) 14%, color-mix(in srgb, var(--light) 16%, transparent) 38%, transparent 68%);
+  font: 600 22px/1 Caveat, cursive;
+  color: #fff;
+  text-shadow: 0 1px 6px rgba(5, 3, 15, 0.9), 0 0 2px rgba(5, 3, 15, 0.9);
+  white-space: nowrap;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: auto;
+}
+
+.part[aria-pressed="false"] {
+  color: rgba(255, 255, 255, 0.5);
+  background: radial-gradient(circle, transparent 0 6%, var(--light) 7% 8%, transparent 10%);
+}
+
+.part:active { cursor: grabbing; }
+.part:focus-visible { outline: 2px solid #fff; outline-offset: -14px; }
+.part-drums { --light: #ff8a56; }
+.part-bass { --light: #9d8bff; }
+.part-music { --light: #ff8fb8; }
+.part-choir { --light: #8fe3d9; }
+
 #ui button:focus-visible {
   outline: 2px solid rgba(248, 244, 233, .9);
   outline-offset: 2px;
@@ -969,6 +1092,47 @@ canvas {
 
 #playlist-search::placeholder {
   color: rgba(255, 255, 255, 0.35);
+}
+
+.own-song-btn {
+  margin: 2px 12px 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.own-song-btn:hover,
+.own-song-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.own-song-btn small {
+  display: block;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+/* A file is being held over the page */
+body.dropping::after {
+  content: 'let it fall here';
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  font: 500 clamp(34px, 6vw, 64px) Caveat, cursive;
+  color: #fff6ea;
+  background: rgba(8, 5, 24, 0.55);
+  pointer-events: none;
 }
 
 .playlist-list-scroll {
