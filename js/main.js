@@ -1,90 +1,71 @@
 // ---------------------------------------------------------------------------
 // Wiring: one seed in, one moving shot out.
 //
-// Two phases. BUILD drains the queue across frames, drawing every sprite with
-// the real pencil — that is the expensive part and it happens once. RUN is
-// then nothing but blits, so it holds frame rate.
+// The pencil draws every sprite once, a few milliseconds per frame, while the
+// dusk is already up. After that the stage does all the work on the GPU.
 // ---------------------------------------------------------------------------
 'use strict';
 
 const view = document.getElementById('c');
-const vctx = view.getContext('2d');
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let DPR = 1, W = 0, H = 0;
-let paperCv = null, SCN = null, SEED = 0, PAPER_GRAIN = null;
-let raf = 0, phase = 'build', last = 0;
-let MODE = 'walk';
-let RAIN = false;
+// A driver that chokes on a shader must not take the controls and the music down with it.
+function newStage() {
+  try { return createStage(view, reduced); } catch (e) { console.error(e); return null; }
+}
 
-const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W = 0, H = 0, SEED = 0, MODE = 'walk', RAIN = false;
+let stage = newStage();
+let SCN = null, next = null;          // the scene on screen, and the one being drawn
+let mood = null, last = 0, grow = 0, wet = 0;
+
+function size() {
+  W = Math.max(320, window.innerWidth);
+  H = Math.max(320, window.innerHeight);
+  if (stage) stage.resize(W, H);
+  for (const S of [SCN, next]) if (S) frameScene(S, W, H);
+  // Turned on its side, a phone needs a different number of plants.
+  if (SCN && Math.abs(Math.log(SCN.wide / SCN.plantedWide)) > 0.25) build(SEED);
+}
 
 function build(seed) {
   SEED = seed >>> 0;
-  cancelAnimationFrame(raf);
-
-  DPR = Math.min(1.5, window.devicePixelRatio || 1);
-  W = Math.max(320, window.innerWidth);
-  H = Math.max(320, window.innerHeight);
-  view.width = Math.round(W * DPR); view.height = Math.round(H * DPR);
-  view.style.width = W + 'px'; view.style.height = H + 'px';
-  vctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-
   const R = mulberry32(SEED);
-  const p = buildPaper(W, H, DPR, SEED, {});
-  paperCv = p.canvas;
-  PAPER_GRAIN = p.grain;
-
-  SCN = buildScene(R, W, H, SEED, MODE);
-  SCN.rainActive = RAIN;
-
-  phase = 'build';
-  last = 0;
-  raf = requestAnimationFrame(tick);
+  setInkTarget(null, { grain: paperGrain(R), w: W, h: H });
+  next = buildScene(R, W, H, SEED, MODE);
+  mood = mood || next.mood;
 }
 
-// The pencil that draws the loading line needs a target of its own — the
-// sprite builder keeps stealing it.
-function progress(done, total) {
-  vctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  vctx.clearRect(0, 0, W, H);
-  vctx.drawImage(paperCv, 0, 0, W, H);
-  setInkTarget(vctx, { grain: PAPER_GRAIN, w: W, h: H });
-  const R = mulberry32(SEED ^ 0x10ad);
-  setPen(PENS[0]);
-  const sz = H * 0.02;
-  lettering(R, 'DRAWING', W * 0.5 - textW('DRAWING', sz) / 2, H * 0.5, sz, { alpha: 0.55 });
-  const bw = W * 0.16, bx = W * 0.5 - bw / 2, by = H * 0.5 + sz * 1.2;
-  ink(R, [[bx, by], [bx + bw * (done / Math.max(1, total)), by]], 1.6,
-    { alpha: 0.4, amp: 0.7, skip: 1.2, nib: false });
+function draw(dt) {
+  if (stage) stage.render(SCN, mood, SCN ? SCN.t : 0, dt, grow, wet);
 }
 
+// The old scene keeps running while the new one is drawn in the gaps between frames.
 function tick(now) {
   const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
   last = now;
 
-  if (phase === 'build') {
-    const total = Q.length + (SCN.builtCount || 0);
-    const t0 = performance.now();
-    let n = 0;
-    // Fast batch draining: processes multiple sprites per frame for snappy loading
-    while (Q.length && (n < 16 || performance.now() - t0 < 32)) {
-      if (performance.now() - t0 > 36) break;
-      Q.shift()(); n++;
-      SCN.builtCount = (SCN.builtCount || 0) + 1;
-    }
-    progress(SCN.builtCount, total);
-    if (!Q.length) phase = 'run';
-    raf = requestAnimationFrame(tick);
-    return;
+  const t0 = performance.now();
+  while (Q.length && performance.now() - t0 < 8) Q.shift()();
+  if (next && !Q.length) {
+    const sameWorld = SCN && SCN.seed === SEED;      // only the gait changed: nothing regrows
+    if (sameWorld) { for (const k of ['t', 'travelled', 'phase', 'mood']) next[k] = SCN[k]; } else grow = 0;
+    next.seed = SEED;
+    SCN = next; next = null;
+    if (stage) stage.load(SCN);
   }
 
-  if (!reduced()) updateScene(SCN, dt);
-  vctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  vctx.clearRect(0, 0, W, H);
-  vctx.drawImage(paperCv, 0, 0, W, H);
-  renderScene(vctx, SCN);
-  raf = requestAnimationFrame(tick);
+  if (SCN) mood = melt(mood, SCN.mood, reduced ? 1 : 1 - Math.exp(-dt * 2.6));
+  if (SCN && !reduced) updateScene(SCN, dt);
+  grow = reduced ? 1 : Math.min(1, grow + (SCN ? dt / 1.8 : 0));
+  wet += ((RAIN ? 1 : 0) - wet) * (1 - Math.exp(-dt * 2.6));
+  draw(dt);
+  requestAnimationFrame(tick);
 }
+
+// A phone can take the GPU back while the tab is away.
+view.addEventListener('webglcontextlost', e => { e.preventDefault(); stage = SCN = null; });
+view.addEventListener('webglcontextrestored', () => { stage = newStage(); size(); build(SEED); });
 
 // ---------------------------------------------------------------------------
 function seedFromUrl() {
@@ -139,6 +120,7 @@ document.getElementById('bSave').addEventListener('click', async () => {
   }
 
   const filename = 'runaway-' + SEED + '.png';
+  draw(0);                                         // the canvas is only readable right after a draw
 
   // 1. If Web Share API with File support is available (iOS Chrome, iOS Safari, Android)
   if (navigator.share && navigator.canShare && typeof view.toBlob === 'function') {
@@ -172,6 +154,7 @@ document.getElementById('bSave').addEventListener('click', async () => {
 
 function fallbackDownload(filename) {
   try {
+    draw(0);
     const dataUrl = view.toDataURL('image/png');
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
                   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -225,7 +208,6 @@ if (bRain) {
   bRain.addEventListener('click', () => {
     RAIN = !RAIN;
     bRain.setAttribute('aria-pressed', String(RAIN));
-    if (SCN) SCN.rainActive = RAIN;
     if (typeof window !== 'undefined' && typeof window.setRainAudio === 'function') {
       window.setRainAudio(RAIN);
     }
@@ -258,10 +240,8 @@ for (const btn of document.querySelectorAll('#modes button')) {
 }
 window.addEventListener('popstate', () => build(seedFromUrl()));
 
-let rz = 0;
-window.addEventListener('resize', () => {
-  clearTimeout(rz);
-  rz = setTimeout(() => build(SEED), 300);
-});
+window.addEventListener('resize', size);
 
+size();
 go(seedFromUrl(), true);
+requestAnimationFrame(tick);

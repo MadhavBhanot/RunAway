@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const FILES = ['rng', 'geom', 'v3', 'ink', 'wash', 'paper', 'letter', 'flora', 'figure', 'scene', 'player'];
+const FILES = ['rng', 'geom', 'v3', 'ink', 'wash', 'paper', 'letter', 'flora', 'figure', 'scene', 'stage', 'player'];
 const src = FILES.map(f => fs.readFileSync(path.join(__dirname, 'js', f + '.js'), 'utf8')).join('\n;\n');
 
 const ctx = vm.createContext({ console });
@@ -19,7 +19,7 @@ vm.runInContext(src + '\n;globalThis.__api = {' +
   'RUN_CYCLE, FULL_CYCLE, WALK_CYCLE, FULL_WALK_CYCLE, STUMBLE_CYCLE, FULL_STUMBLE_CYCLE,' +
   'GAITS, scaleCycle, mirrorPose, poseAt, BODY, buildRig, bone,' +
   'project, makeCamera, vlen, vsub,' +
-  'GLYPHS, glyphOf, textW, SPECIES, PLAYLIST_TRACKS, formatTime, escapeHtml, buildScene };', ctx, { filename: 'bundle.js' });
+  'GLYPHS, glyphOf, textW, SPECIES, PLAYLIST_TRACKS, formatTime, escapeHtml, buildScene, frameScene, drawOrder, PHASES, skyAt, lightning };', ctx, { filename: 'bundle.js' });
 const A = ctx.__api;
 
 let pass = 0, fail = 0;
@@ -249,9 +249,56 @@ const near = (a, b, eps) => Math.abs(a - b) <= (eps ?? 1e-9);
   for (const mode of ['run', 'walk', 'stumble']) {
     const R = A.mulberry32(12345);
     const S = A.buildScene(R, 1920, 1080, 12345, mode);
-    ok(`buildScene initializes cleanly for ${mode}`, S && S.focal > 0 && S.rainStreaks.length === 180);
+    ok(`buildScene initializes cleanly for ${mode}`, S && S.focal > 0 && S.plants.length > 0 && S.mood.ramp.length === 4);
+    // The stage never sorts: these slices have to come out far to near, all of
+    // them, with the runner in between, wherever he has got to.
+    let sorted = true, whole = true, split = true;
+    for (let d = 0; d < S.span; d += 0.37) {
+      const [behind, front] = A.drawOrder(S.plants, S.near, S.span, d, S.zRunner);
+      const depths = r => r.flatMap(([a, b]) => Array.from({ length: b - a }, (_, i) => {
+        const z = S.plants[(a + i) * 4] - d;
+        return z < S.near ? z + S.span : z;
+      }));
+      const far = depths(behind), close = depths(front), all = far.concat(close);
+      sorted = sorted && all.every((z, i) => !i || z <= all[i - 1] + 1e-4);
+      whole = whole && all.length === S.plants.length / 4;
+      split = split && far.every(z => z >= S.zRunner - 1e-4) && close.every(z => z <= S.zRunner + 1e-4);
+    }
+    ok(`${mode}: plants are drawn far to near`, sorted);
+    ok(`${mode}: every plant is drawn exactly once`, whole);
+    ok(`${mode}: the runner stands between the two halves`, split);
     ok(`buildScene sets correct fisheye factor for ${mode}`, mode === 'run' ? S.fisheyeK > 0 : S.fisheyeK === 0);
   }
+}
+
+// --- the turning sky ---------------------------------------------------------
+{
+  const flat = m => [m.ramp, m.ink, m.sky, m.glow, m.air].flat(2);
+  const n = A.PHASES.length;
+  let jump = 0, finite = true;
+  for (let p = 0; p < n; p += 0.01) {
+    const a = flat(A.skyAt(p)), b = flat(A.skyAt(p + 0.01));
+    finite = finite && a.every(Number.isFinite);
+    a.forEach((v, i) => { jump = Math.max(jump, Math.abs(v - b[i])); });
+  }
+  ok('the sky is defined at every moment', finite);
+  ok('the sky never jumps, including the seam of the day', jump < 0.03, String(jump));
+  ok('the day comes round again', flat(A.skyAt(n + 0.6)).every((v, i) => near(v, flat(A.skyAt(0.6))[i], 1e-9)));
+  // The one light is the sun, then the moon. It may only change while it is out of sight.
+  let hidden = true;
+  for (let p = 0; p < n; p += 0.01) {
+    const m = A.skyAt(p);
+    if (m.air[1] > 0.02 && m.air[1] < 0.98 && m.glow[1] > 0.09) hidden = false;
+  }
+  ok('the sun becomes the moon below the horizon', hidden);
+  let brightest = 0, blooms = 0, was = 0;
+  for (let t = 0; t < 130; t += 1 / 60) {
+    const [x, b] = A.lightning(t);
+    if (b > 0 && was === 0) blooms++;
+    was = b; brightest = Math.max(brightest, b);
+    if (!(Math.abs(x) <= 1)) blooms = Infinity;
+  }
+  ok('lightning is one soft bloom at a time, never a strobe', blooms <= 10 && brightest <= 0.6, blooms + ' / ' + brightest);
 }
 
 console.log((fail ? '\nFAILED' : 'ok') + '  ' + pass + ' passed, ' + fail + ' failed');

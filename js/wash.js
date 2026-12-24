@@ -131,29 +131,3 @@ function wash(R, pts, col, o = {}) {
 
   WG.restore();
 }
-
-// A long horizontal band — the ground, the sky. Wet at one edge, dry at the
-// other, which is how you lay a graded wash on a tilted board.
-//
-// `ragged` is the wobble of the top edge IN PIXELS, deliberately not a
-// fraction of the band's height: a page-tall band with a proportional wobble
-// grows a mountain range out of its own top edge.
-function washBand(R, x0, y0, x1, y1, col, o = {}) {
-  // Overshoot the ends. wash() deforms and shrinks a hull about its own
-  // centre, which is right for a puddle and wrong for a band — it drags the
-  // ends inward and leaves a vertical seam down each side of the picture.
-  // Running past the edge puts those seams off-screen where they belong.
-  const over = (x1 - x0) * 0.14;
-  x0 -= over; x1 += over;
-  const steps = Math.max(6, Math.min(22, Math.round((x1 - x0) / 72)));
-  const top = [], bot = [];
-  const amp = o.ragged ?? 10;
-  const ph = rr(R, 0, TAU);
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps, x = lerp(x0, x1, t);
-    top.push([x, y0 + Math.sin(t * 7.3 + ph) * amp + Math.sin(t * 17 + ph * 2) * amp * 0.4]);
-    bot.push([x, y1 + Math.sin(t * 5.1 + ph * 1.4) * amp * 0.5]);
-  }
-  wash(R, [...top, ...bot.reverse()], col,
-    Object.assign({ wobble: 0.012, layers: 8, alpha: 0.045, bleed: false }, o));
-}
