@@ -89,7 +89,7 @@ js/
   wash.js        the watercolour: layers and bleeding edges
   paper.js       the tooth of the paper they share
   letter.js      a hand-drawn alphabet (not loaded by the page)
-  flora.js       eight species of Australian grassland plants
+  flora.js       six species of Australian grassland plants
   figure.js      the runner's skeleton, and how he walks, stumbles and runs
   scene.js       the phases of the sky, the meadow, his drawings
   stage.js       WebGL2: all four passes, the plants, the runner, the rain
